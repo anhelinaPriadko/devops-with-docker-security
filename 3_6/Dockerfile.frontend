@@ -1,0 +1,21 @@
+FROM ubuntu:24.04
+
+COPY --from=node:16.20.2-bullseye-slim /usr/local/ /usr/local/
+
+WORKDIR /myapp
+
+ENV REACT_APP_BACKEND_URL=http://localhost:8080
+
+COPY code/example-frontend/ ./
+
+RUN useradd --create-home appuser \
+    && npm install -g serve@14.2.4 --no-audit --no-fund \
+    && npm install --legacy-peer-deps --no-audit --no-fund \
+    && npm run build \
+    && rm -rf node_modules src public package.json package-lock.json /root/.npm
+
+USER appuser
+
+EXPOSE 5001
+
+CMD ["serve", "-s", "-l", "5001", "build"]

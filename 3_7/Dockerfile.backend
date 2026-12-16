@@ -1,0 +1,19 @@
+FROM golang:1.24-alpine
+
+WORKDIR /myproject
+
+COPY code/example-backend/ ./
+
+RUN adduser -D appuser \
+    && CGO_ENABLED=0 go build -mod=mod -trimpath -ldflags="-s -w" -o server . \
+    && go clean -cache -modcache \
+    && rm -rf cache common controller pgconnection router *.go go.mod go.sum
+
+ENV PORT=8080
+ENV REQUEST_ORIGIN=http://localhost:5001
+
+USER appuser
+
+EXPOSE 8080
+
+CMD ["./server"]

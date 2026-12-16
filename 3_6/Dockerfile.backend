@@ -1,0 +1,19 @@
+FROM golang:1.16
+
+WORKDIR /myproject
+
+COPY code/example-backend/ ./
+
+RUN useradd --create-home appuser \
+    && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o server . \
+    && go clean -cache -modcache \
+    && rm -rf cache common controller pgconnection router *.go go.mod go.sum
+
+ENV PORT=8080
+ENV REQUEST_ORIGIN=http://localhost:5001
+
+USER appuser
+
+EXPOSE 8080
+
+CMD ["./server"]
