@@ -1,0 +1,68 @@
+name: Docker Hub check
+
+on:
+  push:
+    branches: [diagnose-docker]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Compare Docker Hub pulls on the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          clean=$(mktemp -d "$RUNNER_TEMP/docker-check.XXXXXX")
+          printf '%s\n' '{"auths":{}}' > "$clean/config.json"
+          echo "DOCKER_CONFIG=$clean" >> "$GITHUB_ENV"
+          {
+            echo '## Docker Hub pulls'
+            echo '| Public image | Default | Clean |'
+            echo '| --- | --- | --- |'
+          } >> "$GITHUB_STEP_SUMMARY"
+          result=0
+          for image in docker:cli golang:1.16 ubuntu:24.04 node:16.20.2-bullseye-slim
+          do
+            echo "::group::Default - $image"
+            normal=OK
+            docker pull --quiet "$image" || normal=FAIL
+            echo "::endgroup::"
+            echo "::group::Clean - $image"
+            isolated=OK
+            DOCKER_CONFIG="$clean" docker pull --quiet "$image" || isolated=FAIL
+            echo "::endgroup::"
+            echo "| $image | $normal | $isolated |" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$isolated" == FAIL ]]; then
+              result=1
+            fi
+          done
+          echo 'The following steps use the clean Docker configuration.' >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+      - name: Exercise 3.4 - original course test
+        if: ${{ !cancelled() }}
+        run: bash tests/test_3_04_dockerized_builder.sh
+
+      - name: Exercise 3.5 - backend build log
+        if: ${{ !cancelled() }}
+        run: docker build --progress=plain -t dod-3-5-backend:test -f 3_5/Dockerfile.backend .
+
+      - name: Exercise 3.5 - frontend build log
+        if: ${{ !cancelled() }}
+        run: docker build --progress=plain -t dod-3-5-frontend:test -f 3_5/Dockerfile.frontend .
+
+      - name: Exercise 3.5 - original course test
+        if: ${{ !cancelled() }}
+        run: bash tests/test_3_05_nonroot_dockerfiles.sh
